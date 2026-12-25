@@ -1,0 +1,6 @@
+{
+  "name": "Free Fire: Bermuda Drop",
+  "description": "3D tactical battle royale survival shooter on Bermuda Island featuring parachute drops, iconic weapons, Gloo Walls, shrinking safe zones, and Booyah victories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
