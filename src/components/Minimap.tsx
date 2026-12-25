@@ -26,9 +26,9 @@ export const Minimap: React.FC<MinimapProps> = ({ hud }) => {
   const deg = (-hud.playerPos.yaw * 180) / Math.PI;
 
   return (
-    <div className="pointer-events-none select-none flex flex-col gap-1.5">
-      <div className="relative w-[148px] h-[148px] rounded-lg overflow-hidden bg-[#0c1a26]/92 border border-white/15 shadow-lg">
-        <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`}>
+    <div className="pointer-events-none select-none flex flex-col gap-1">
+      <div className="relative w-[96px] h-[96px] sm:w-[122px] sm:h-[122px] lg:w-[148px] lg:h-[148px] rounded-lg overflow-hidden bg-[#0c1a26]/92 border border-white/15 shadow-lg">
+        <svg className="w-full h-full block" viewBox={`0 0 ${SIZE} ${SIZE}`}>
           {/* Bermuda Island landmass silhouette */}
           <circle
             cx={HALF}
@@ -133,18 +133,18 @@ export const Minimap: React.FC<MinimapProps> = ({ hud }) => {
         </svg>
 
         {/* Compass N label */}
-        <span className="absolute top-1 left-1/2 -translate-x-1/2 text-[10px] font-mono-num font-bold text-white/80">
+        <span className="absolute top-0.5 left-1/2 -translate-x-1/2 text-[9px] sm:text-[10px] font-mono-num font-bold text-white/80">
           N
         </span>
       </div>
 
       {/* Zone & Location Strip */}
-      <div className="bg-[#0c1017]/88 border border-white/12 rounded-md px-2.5 py-1.5 text-xs flex items-center justify-between gap-2">
-        <span className="text-slate-300 font-medium truncate max-w-[82px]">
-          {hud.currentLandmark}
+      <div className="bg-[#0c1017]/88 border border-white/12 rounded-md px-2 py-1 text-[10px] sm:text-xs flex items-center justify-between gap-1.5 w-[96px] sm:w-[122px] lg:w-[148px]">
+        <span className="hidden sm:inline text-slate-300 font-medium truncate">
+          {hud.currentLandmark.split(' ')[0]}
         </span>
         <span
-          className={`font-mono-num font-bold whitespace-nowrap ${
+          className={`font-mono-num font-bold whitespace-nowrap mx-auto sm:mx-0 ${
             !hud.inSafeZone
               ? 'text-red-400'
               : hud.zoneShrinking
@@ -152,7 +152,7 @@ export const Minimap: React.FC<MinimapProps> = ({ hud }) => {
                 : 'text-amber-400'
           }`}
         >
-          {hud.zoneShrinking ? `Shrink ${hud.zoneTimer}s` : `Zone ${hud.zonePhase} · ${hud.zoneTimer}s`}
+          {hud.zoneShrinking ? `Z ${hud.zoneTimer}s` : `Z${hud.zonePhase} ${hud.zoneTimer}s`}
         </span>
       </div>
     </div>

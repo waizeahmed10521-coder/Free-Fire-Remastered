@@ -237,7 +237,7 @@ export class FreeFireEngine {
   private recoilKick = 0;
   private lobbyOrbitAngle = 0;
 
-  // Input state
+  // Input state (keyboard/mouse + mobile multi-touch)
   private keys = new Set<string>();
   private pointerLocked = false;
   private mouseDownLeft = false;
@@ -248,6 +248,10 @@ export class FreeFireEngine {
   private lastDragX = 0;
   private lastDragY = 0;
   private fireRequestedOnce = false;
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private touchFireHeld = false;
+  private touchEnabled = false;
 
   // Dynamic entities
   private dynamicGroup = new THREE.Group();
@@ -385,6 +389,8 @@ export class FreeFireEngine {
     this.onWheelBound = (e) => this.handleWheel(e);
 
     window.addEventListener('resize', this.onResizeBound);
+    window.addEventListener('orientationchange', this.onResizeBound);
+    window.visualViewport?.addEventListener('resize', this.onResizeBound);
     window.addEventListener('keydown', this.onKeyDownBound);
     window.addEventListener('keyup', this.onKeyUpBound);
     window.addEventListener('mousemove', this.onMouseMoveBound);
@@ -792,6 +798,54 @@ export class FreeFireEngine {
   public triggerFirePulse(): void {
     soundEngine.unlock();
     this.fireRequestedOnce = true;
+  }
+
+  // Mobile / Tablet Multi-Touch Controls
+  public setTouchMode(enabled: boolean): void {
+    this.touchEnabled = enabled;
+    if (enabled) {
+      this.exitPointerLockSafe();
+    } else {
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+      this.touchFireHeld = false;
+    }
+  }
+
+  public setTouchMove(x: number, y: number): void {
+    this.touchMoveX = THREE.MathUtils.clamp(x, -1, 1);
+    this.touchMoveY = THREE.MathUtils.clamp(y, -1, 1);
+  }
+
+  public addLookDelta(dx: number, dy: number): void {
+    if (this.phase !== 'playing' && this.phase !== 'parachute') return;
+    const isScoped = this.isPlayerScoped();
+    const sens = isScoped ? 0.0022 : this.isPlayerAds() ? 0.0042 : 0.0062;
+    this.pYaw -= dx * sens;
+    this.pPitch = THREE.MathUtils.clamp(this.pPitch - dy * sens, -0.82, 0.72);
+  }
+
+  public setTouchFire(active: boolean): void {
+    soundEngine.unlock();
+    if (active && !this.touchFireHeld) {
+      this.fireRequestedOnce = true;
+    }
+    this.touchFireHeld = active;
+  }
+
+  public triggerJump(): void {
+    if (this.phase !== 'playing') return;
+    if (this.onGround) {
+      this.pvy = 7.4;
+      this.onGround = false;
+      this.crouchToggle = false;
+    }
+  }
+
+  public toggleCrouch(): void {
+    if (this.phase !== 'playing') return;
+    this.crouchToggle = !this.crouchToggle;
+    this.emitHud();
   }
 
   private setupLobbyShowcase(): void {
@@ -1275,6 +1329,7 @@ export class FreeFireEngine {
   }
 
   private handleMouseDown(e: MouseEvent): void {
+    if (this.touchEnabled) return;
     if (this.phase !== 'playing' && this.phase !== 'parachute') return;
     soundEngine.unlock();
 
@@ -1539,8 +1594,10 @@ export class FreeFireEngine {
     if (this.keys.has('ArrowLeft')) this.pYaw += dt * 1.9;
     if (this.keys.has('ArrowRight')) this.pYaw -= dt * 1.9;
 
-    const moveF = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
-    const moveR = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
+    const keyF = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
+    const keyR = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
+    const moveF = Math.abs(this.touchMoveY) > 0.08 ? this.touchMoveY : keyF;
+    const moveR = Math.abs(this.touchMoveX) > 0.08 ? this.touchMoveX : keyR;
     const glideSpeed = this.parachuteOpen ? 20 : 27;
     const fallSpeed = this.parachuteOpen ? 10.5 : 22;
 
@@ -1582,15 +1639,16 @@ export class FreeFireEngine {
     if (this.keys.has('ArrowDown')) this.pPitch = THREE.MathUtils.clamp(this.pPitch - dt * 1.3, -0.82, 0.72);
 
     const charDef = CHARACTERS[this.selectedChar];
-    const moveF = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
-    const moveR = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
-    const isMoving = moveF !== 0 || moveR !== 0;
+    const keyF = (this.keys.has('KeyW') ? 1 : 0) - (this.keys.has('KeyS') ? 1 : 0);
+    const keyR = (this.keys.has('KeyD') ? 1 : 0) - (this.keys.has('KeyA') ? 1 : 0);
+    const hasTouchMove = Math.hypot(this.touchMoveX, this.touchMoveY) > 0.1;
+    const moveF = hasTouchMove ? this.touchMoveY : keyF;
+    const moveR = hasTouchMove ? this.touchMoveX : keyR;
+    const isMoving = Math.hypot(moveF, moveR) > 0.05;
 
     const wantsSprint =
-      (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) &&
-      moveF > 0 &&
-      !this.isPlayerAds() &&
-      !this.crouchToggle;
+      ((this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && moveF > 0) ||
+      (hasTouchMove && this.touchMoveY > 0.78 && !this.isPlayerAds() && !this.crouchToggle);
 
     if (wantsSprint && this.healing) this.healing = false;
 
@@ -1874,10 +1932,12 @@ export class FreeFireEngine {
       }
     }
 
+    const firingHeld = this.mouseDownLeft || this.touchFireHeld;
+
     const slot = this.slots[this.activeSlot];
     if (!slot) {
       // Unarmed Fist Melee Punch!
-      if ((this.fireRequestedOnce || this.mouseDownLeft) && this.fireCooldown <= 0) {
+      if ((this.fireRequestedOnce || firingHeld) && this.fireCooldown <= 0) {
         this.fireRequestedOnce = false;
         this.performPlayerPunch(nowMs);
       }
@@ -1886,7 +1946,7 @@ export class FreeFireEngine {
 
     const weapon = WEAPONS[slot.weaponId];
     const wantsFire = weapon.automatic
-      ? this.mouseDownLeft || this.fireRequestedOnce
+      ? firingHeld || this.fireRequestedOnce
       : this.fireRequestedOnce;
 
     if (wantsFire && this.fireCooldown <= 0 && !this.reloading) {
@@ -1896,7 +1956,7 @@ export class FreeFireEngine {
         return;
       }
       this.firePlayerWeapon(slot, nowMs);
-    } else if (!this.mouseDownLeft) {
+    } else if (!firingHeld) {
       this.fireRequestedOnce = false;
     }
   }
@@ -2975,6 +3035,8 @@ export class FreeFireEngine {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     window.removeEventListener('resize', this.onResizeBound);
+    window.removeEventListener('orientationchange', this.onResizeBound);
+    window.visualViewport?.removeEventListener('resize', this.onResizeBound);
     window.removeEventListener('keydown', this.onKeyDownBound);
     window.removeEventListener('keyup', this.onKeyUpBound);
     window.removeEventListener('mousemove', this.onMouseMoveBound);

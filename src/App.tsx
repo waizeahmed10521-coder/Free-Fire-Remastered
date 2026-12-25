@@ -14,6 +14,15 @@ import {
   type HudSnapshot,
 } from './game/types';
 
+function detectTouchDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(pointer: coarse)').matches ||
+    navigator.maxTouchPoints > 0 ||
+    window.innerWidth < 900
+  );
+}
+
 const INITIAL_HUD: HudSnapshot = {
   phase: 'lobby',
   mode: 'bermuda',
@@ -21,9 +30,9 @@ const INITIAL_HUD: HudSnapshot = {
   maxHp: 200,
   ep: 25,
   maxEp: 200,
-  vestLevel: 1,
-  vestDurability: 100,
-  helmetLevel: 1,
+  vestLevel: 0,
+  vestDurability: 0,
+  helmetLevel: 0,
   aliveCount: 20,
   totalCombatants: 20,
   playersOnPlane: 20,
@@ -38,7 +47,7 @@ const INITIAL_HUD: HudSnapshot = {
   reloading: false,
   reloadProgress: 0,
   glooWalls: 2,
-  medkits: 2,
+  medkits: 1,
   healing: false,
   healProgress: 0,
   isAds: false,
@@ -49,7 +58,7 @@ const INITIAL_HUD: HudSnapshot = {
   parachuteOpen: false,
   pointerLocked: false,
   zonePhase: 1,
-  zoneTimer: 26,
+  zoneTimer: 32,
   zoneShrinking: false,
   inSafeZone: true,
   zoneCurrent: { x: 0, z: 0, radius: 132 },
@@ -77,6 +86,7 @@ export default function App() {
   const [selectedMode, setSelectedMode] = useState<GameMode>('bermuda');
   const [careerStats, setCareerStats] = useState<CareerStats>(() => loadCareerStats());
   const [muted, setMuted] = useState(false);
+  const [touchMode, setTouchMode] = useState<boolean>(() => detectTouchDevice());
   const [damageNumbers, setDamageNumbers] = useState<DamageNumber[]>([]);
   const [lastRpDelta, setLastRpDelta] = useState(0);
 
@@ -128,12 +138,17 @@ export default function App() {
       onMatchEnd: handleMatchEnd,
     });
 
+    engine.setTouchMode(detectTouchDevice());
     engineRef.current = engine;
     return () => {
       engine.dispose();
       engineRef.current = null;
     };
   }, [handleMatchEnd]);
+
+  useEffect(() => {
+    engineRef.current?.setTouchMode(touchMode);
+  }, [touchMode]);
 
   const handleSelectChar = useCallback((id: CharacterId) => {
     setSelectedChar(id);
@@ -153,12 +168,16 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleTouchMode = useCallback(() => {
+    setTouchMode((prev) => !prev);
+  }, []);
+
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#0b0e13]">
+    <main className="relative w-screen h-[100dvh] overflow-hidden bg-[#0b0e13]">
       {/* Dedicated Isolated WebGL Canvas Container */}
       <div
         ref={canvasMountRef}
-        className="w-full h-full block cursor-crosshair"
+        className="w-full h-full block cursor-crosshair touch-pad"
       />
 
       {/* Lobby Showcase UI */}
@@ -181,6 +200,8 @@ export default function App() {
           hud={hud}
           damageNumbers={damageNumbers}
           muted={muted}
+          touchMode={touchMode}
+          onToggleTouchMode={handleToggleTouchMode}
           onToggleMute={handleToggleMute}
           onTogglePause={() => engineRef.current?.togglePause()}
           onSwitchSlot={(idx) => engineRef.current?.switchSlot(idx)}
@@ -193,6 +214,11 @@ export default function App() {
           onOpenChute={() => engineRef.current?.deployParachuteEarly()}
           onLockAim={() => engineRef.current?.requestPointerLockSafe()}
           onFirePulse={() => engineRef.current?.triggerFirePulse()}
+          onTouchMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
+          onTouchLook={(dx, dy) => engineRef.current?.addLookDelta(dx, dy)}
+          onTouchFire={(active) => engineRef.current?.setTouchFire(active)}
+          onTouchJump={() => engineRef.current?.triggerJump()}
+          onTouchCrouch={() => engineRef.current?.toggleCrouch()}
         />
       )}
 
